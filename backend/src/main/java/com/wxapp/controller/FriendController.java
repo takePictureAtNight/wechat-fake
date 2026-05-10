@@ -2,6 +2,7 @@ package com.wxapp.controller;
 
 import com.wxapp.common.ApiResult;
 import com.wxapp.dto.ApplyFriendCodeRequest;
+import com.wxapp.dto.FriendProfileVo;
 import com.wxapp.dto.FriendRequestVo;
 import com.wxapp.dto.UserBriefVo;
 import com.wxapp.service.FriendService;
@@ -35,6 +36,11 @@ public class FriendController {
   public ApiResult<Void> request(@PathVariable Long toUserId) {
     friendService.sendRequest(toUserId);
     return ApiResult.ok();
+  }
+
+  @GetMapping("/profile/{userId}")
+  public ApiResult<FriendProfileVo> profile(@PathVariable Long userId) {
+    return ApiResult.ok(friendService.profile(userId));
   }
 
   @GetMapping("/my-code")

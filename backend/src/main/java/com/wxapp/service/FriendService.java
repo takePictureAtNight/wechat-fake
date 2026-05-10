@@ -3,6 +3,7 @@ package com.wxapp.service;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.wxapp.common.BusinessException;
 import com.wxapp.common.SecurityUtil;
+import com.wxapp.dto.FriendProfileVo;
 import com.wxapp.dto.FriendRequestVo;
 import com.wxapp.dto.UserBriefVo;
 import com.wxapp.entity.FriendLink;
@@ -57,6 +58,26 @@ public class FriendService {
       }
     }
     return out;
+  }
+
+  public FriendProfileVo profile(Long userId) {
+    Long me = SecurityUtil.currentUser().getUserId();
+    SysUser u = userMapper.selectById(userId);
+    if (u == null) {
+      throw new BusinessException(404, "用户不存在");
+    }
+    boolean friend = isFriend(me, userId);
+    boolean sameGroup = groupMemberMapper.countSharedGroups(me, userId) > 0;
+    if (!me.equals(userId) && !friend && !sameGroup) {
+      throw new BusinessException(403, "仅可查看同群成员资料");
+    }
+    FriendProfileVo vo = new FriendProfileVo();
+    vo.setUserId(u.getId());
+    vo.setUsername(u.getUsername());
+    vo.setNickname(u.getNickname());
+    vo.setAvatarUrl(u.getAvatarUrl());
+    vo.setFriend(friend);
+    return vo;
   }
 
   /** 与我同群、且非本人、且非好友、可发起添加 */
