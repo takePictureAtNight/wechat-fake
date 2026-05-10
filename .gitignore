@@ -1,0 +1,32 @@
+.DS_Store
+.idea/
+.vscode/
+
+# Maven / Java
+.m2/
+backend/target/
+**/target/
+*.log
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+flutter_app/build/
+flutter_app/.metadata
+flutter_app/.ios/
+flutter_app/.android/
+flutter_app/.pub-cache/
+
+# Android
+**/*.iml
+**/.gradle/
+**/local.properties
+
+# iOS
+**/Pods/
+**/.symlinks/
+**/DerivedData/
+
