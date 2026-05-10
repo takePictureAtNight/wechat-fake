@@ -59,6 +59,11 @@ public class FriendController {
     return ApiResult.ok(friendService.incomingRequests());
   }
 
+  @GetMapping("/requests/recent")
+  public ApiResult<List<FriendRequestVo>> recentRequests() {
+    return ApiResult.ok(friendService.recentRequestsToMe(50));
+  }
+
   @PostMapping("/requests/{id}/accept")
   public ApiResult<Void> accept(@PathVariable Long id) {
     friendService.accept(id);

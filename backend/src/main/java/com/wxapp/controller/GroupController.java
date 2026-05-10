@@ -12,6 +12,7 @@ import com.wxapp.service.GroupService;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -65,5 +66,11 @@ public class GroupController {
   @PostMapping("/join")
   public ApiResult<GroupVo> join(@Valid @RequestBody JoinGroupRequest req) {
     return ApiResult.ok(groupService.joinByInvite(req));
+  }
+
+  @DeleteMapping("/{groupId}/leave")
+  public ApiResult<Void> leave(@PathVariable Long groupId) {
+    groupService.leaveGroup(groupId);
+    return ApiResult.ok();
   }
 }

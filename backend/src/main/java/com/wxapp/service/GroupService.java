@@ -31,14 +31,17 @@ public class GroupService {
   private final ChatGroupMapper chatGroupMapper;
   private final GroupMemberMapper groupMemberMapper;
   private final GroupInviteCodeMapper inviteCodeMapper;
+  private final AdminService adminService;
 
   public GroupService(
       ChatGroupMapper chatGroupMapper,
       GroupMemberMapper groupMemberMapper,
-      GroupInviteCodeMapper inviteCodeMapper) {
+      GroupInviteCodeMapper inviteCodeMapper,
+      AdminService adminService) {
     this.chatGroupMapper = chatGroupMapper;
     this.groupMemberMapper = groupMemberMapper;
     this.inviteCodeMapper = inviteCodeMapper;
+    this.adminService = adminService;
   }
 
   @Transactional
@@ -187,6 +190,57 @@ public class GroupService {
     g.setAvatarUrl(req.getAvatarUrl());
     chatGroupMapper.updateById(g);
     return toVo(g, me);
+  }
+
+  /**
+   * 当前用户退出群聊。群主退出时：若仍有其他成员则转让群主；若仅群主一人则解散群。
+   */
+  @Transactional
+  public void leaveGroup(Long groupId) {
+    Long me = SecurityUtil.currentUser().getUserId();
+    ChatGroup g = requireMember(groupId, me);
+
+    if (!g.getOwnerUserId().equals(me)) {
+      groupMemberMapper.delete(
+          Wrappers.lambdaQuery(GroupMember.class)
+              .eq(GroupMember::getGroupId, groupId)
+              .eq(GroupMember::getUserId, me));
+      return;
+    }
+
+    long memberCount =
+        groupMemberMapper.selectCount(
+            Wrappers.lambdaQuery(GroupMember.class).eq(GroupMember::getGroupId, groupId));
+    if (memberCount <= 1) {
+      adminService.deleteGroup(groupId);
+      return;
+    }
+
+    List<GroupMember> others =
+        groupMemberMapper.selectList(
+            Wrappers.lambdaQuery(GroupMember.class)
+                .eq(GroupMember::getGroupId, groupId)
+                .ne(GroupMember::getUserId, me)
+                .orderByAsc(GroupMember::getJoinedAt)
+                .last("LIMIT 1"));
+    if (others.isEmpty()) {
+      adminService.deleteGroup(groupId);
+      return;
+    }
+
+    Long newOwnerId = others.get(0).getUserId();
+    g.setOwnerUserId(newOwnerId);
+    chatGroupMapper.updateById(g);
+    groupMemberMapper.update(
+        null,
+        Wrappers.lambdaUpdate(GroupMember.class)
+            .eq(GroupMember::getGroupId, groupId)
+            .eq(GroupMember::getUserId, newOwnerId)
+            .set(GroupMember::getRoleInGroup, "OWNER"));
+    groupMemberMapper.delete(
+        Wrappers.lambdaQuery(GroupMember.class)
+            .eq(GroupMember::getGroupId, groupId)
+            .eq(GroupMember::getUserId, me));
   }
 
   private GroupVo toVo(ChatGroup g, Long me) {

@@ -27,7 +27,7 @@ public class UserController {
     Long id = SecurityUtil.currentUser().getUserId();
     SysUser u = userMapper.selectById(id);
     Map<String, Object> m = new HashMap<>();
-    m.put("user", new UserBriefVo(u.getId(), u.getUsername(), u.getNickname()));
+    m.put("user", new UserBriefVo(u.getId(), u.getUsername(), u.getNickname(), u.getAvatarUrl()));
     m.put("role", u.getRole());
     m.put("avatarUrl", u.getAvatarUrl());
     return ApiResult.ok(m);

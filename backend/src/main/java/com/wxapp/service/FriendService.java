@@ -54,7 +54,7 @@ public class FriendService {
       Long other = fl.getUserA().equals(me) ? fl.getUserB() : fl.getUserA();
       SysUser u = userMapper.selectById(other);
       if (u != null) {
-        out.add(new UserBriefVo(u.getId(), u.getUsername(), u.getNickname()));
+        out.add(new UserBriefVo(u.getId(), u.getUsername(), u.getNickname(), u.getAvatarUrl()));
       }
     }
     return out;
@@ -107,7 +107,7 @@ public class FriendService {
     for (Long uid : candidateIds) {
       SysUser u = userMapper.selectById(uid);
       if (u != null) {
-        out.add(new UserBriefVo(u.getId(), u.getUsername(), u.getNickname()));
+        out.add(new UserBriefVo(u.getId(), u.getUsername(), u.getNickname(), u.getAvatarUrl()));
       }
     }
     return out;
@@ -176,6 +176,19 @@ public class FriendService {
     return list.stream().map(this::toVo).collect(Collectors.toList());
   }
 
+  /** 「新的朋友」列表：最近收到的申请（含已处理），按时间倒序 */
+  public List<FriendRequestVo> recentRequestsToMe(int limit) {
+    Long me = SecurityUtil.currentUser().getUserId();
+    int lim = Math.min(Math.max(limit, 1), 100);
+    List<FriendRequest> list =
+        friendRequestMapper.selectList(
+            Wrappers.lambdaQuery(FriendRequest.class)
+                .eq(FriendRequest::getToUserId, me)
+                .orderByDesc(FriendRequest::getCreatedAt)
+                .last("LIMIT " + lim));
+    return list.stream().map(this::toVo).collect(Collectors.toList());
+  }
+
   @Transactional
   public void accept(Long requestId) {
     Long me = SecurityUtil.currentUser().getUserId();
@@ -214,6 +227,8 @@ public class FriendService {
     vo.setCreatedAt(fr.getCreatedAt());
     SysUser from = userMapper.selectById(fr.getFromUserId());
     vo.setFromNickname(from != null ? from.getNickname() : "");
+    vo.setFromUsername(from != null ? from.getUsername() : "");
+    vo.setFromAvatarUrl(from != null ? from.getAvatarUrl() : null);
     return vo;
   }
 

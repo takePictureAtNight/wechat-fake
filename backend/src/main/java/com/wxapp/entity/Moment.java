@@ -13,6 +13,7 @@ public class Moment {
   private Long id;
   private Long userId;
   private String content;
+  private String imageUrls;
   /** ALL, SELF, GROUPS */
   private String visibility;
   private LocalDateTime createdAt;

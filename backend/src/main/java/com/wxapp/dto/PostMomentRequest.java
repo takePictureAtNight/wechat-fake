@@ -1,13 +1,15 @@
 package com.wxapp.dto;
 
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import lombok.Data;
 
 @Data
 public class PostMomentRequest {
-  @NotBlank private String content;
+  private String content;
+
+  /** 动态图片 URL 列表 */
+  private List<String> imageUrls;
 
   /** ALL, SELF, GROUPS */
   @NotNull private String visibility;
