@@ -179,10 +179,40 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
     );
   }
 
+  Future<void> _leaveGroup() async {
+    final subtitle = _iAmOwner
+        ? '群主退出将转让给最早入群的其他成员；若群内仅剩你一人，退出后群聊将被解散。'
+        : '退出后将从群成员中移除，且不再收到本群消息。';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('退出群聊'),
+        content: Text(subtitle),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('退出'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await ApiClient.instance.delete('/api/groups/${widget.groupId}/leave');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已退出群聊')));
+      Navigator.pop(context, true);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final title = _group?['name']?.toString() ?? '群聊详情';
-    final groupAvatar = AvatarUtils.providerFromUrl(_group?['avatarUrl']?.toString());
     return Scaffold(
       appBar: AppBar(
         title: Text(title),
@@ -201,35 +231,6 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 children: [
-                  _sectionTitle('群头像'),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Container(
-                      color: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      alignment: Alignment.center,
-                      child: GestureDetector(
-                        onTap: _updateGroupAvatar,
-                        child: Column(
-                          children: [
-                            CircleAvatar(
-                              radius: 34,
-                              backgroundImage: groupAvatar,
-                              child: groupAvatar == null
-                                  ? const Icon(Icons.groups_2_outlined, size: 32)
-                                  : null,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              _iAmOwner ? '点击修改群头像' : '仅群主可修改群头像',
-                              style: const TextStyle(fontSize: 12, color: Colors.grey),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
                   _sectionTitle('成员'),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -305,6 +306,15 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _openChat,
                   ),
+                  const SizedBox(height: 20),
+                  _sectionTitle('危险操作'),
+                  _tile(
+                    title: '退出群聊',
+                    titleColor: Colors.redAccent,
+                    subtitle: _iAmOwner ? '转让群主或解散（仅你一人时）' : '从本群移除自己',
+                    trailing: const Icon(Icons.logout, color: Colors.redAccent),
+                    onTap: _leaveGroup,
+                  ),
                   const SizedBox(height: 12),
                 ],
               ),
@@ -321,6 +331,7 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
 
   Widget _tile({
     required String title,
+    Color? titleColor,
     required String subtitle,
     Widget? trailing,
     VoidCallback? onTap,
@@ -329,7 +340,7 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
       margin: const EdgeInsets.symmetric(horizontal: 0, vertical: 1),
       elevation: 0,
       child: ListTile(
-        title: Text(title),
+        title: Text(title, style: TextStyle(color: titleColor)),
         subtitle: Text(subtitle),
         trailing: trailing ?? const Icon(Icons.chevron_right),
         onTap: onTap,

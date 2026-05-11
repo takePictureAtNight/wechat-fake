@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api_client.dart';
 import 'home_shell.dart';
 import 'login_screen.dart';
+import 'notification_service.dart';
 import 'session_store.dart';
 import 'theme.dart';
 
@@ -42,6 +43,7 @@ class _WxRootState extends State<WxRoot> {
   }
 
   Future<void> _boot() async {
+    await NotificationService.instance.initializeAndRequestPermission();
     final t = await SessionStore.loadToken();
     ApiClient.instance.token = t;
     setState(() {

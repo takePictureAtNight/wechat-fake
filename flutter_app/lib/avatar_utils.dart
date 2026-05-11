@@ -33,12 +33,25 @@ class AvatarUtils {
     if (!granted) {
       throw Exception('相册权限被拒绝，请在系统设置中允许访问照片');
     }
+    return pickImageFile(source: ImageSource.gallery, maxWidth: 720, maxHeight: 720);
+  }
+
+  static Future<File?> pickImageFile({
+    required ImageSource source,
+    int imageQuality = 85,
+    double? maxWidth,
+    double? maxHeight,
+  }) async {
+    final granted = source == ImageSource.camera ? await _ensureCameraPermission() : await _ensurePhotoPermission();
+    if (!granted) {
+      throw Exception(source == ImageSource.camera ? '相机权限被拒绝，请在系统设置中允许访问相机' : '相册权限被拒绝，请在系统设置中允许访问照片');
+    }
     final picker = ImagePicker();
     final file = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 80,
-      maxWidth: 720,
-      maxHeight: 720,
+      source: source,
+      imageQuality: imageQuality,
+      maxWidth: maxWidth,
+      maxHeight: maxHeight,
     );
     if (file == null) return null;
     return File(file.path);
@@ -54,6 +67,13 @@ class AvatarUtils {
     final s = await Permission.photos.status;
     if (s.isGranted) return true;
     final r = await Permission.photos.request();
+    return r.isGranted;
+  }
+
+  static Future<bool> _ensureCameraPermission() async {
+    final s = await Permission.camera.status;
+    if (s.isGranted) return true;
+    final r = await Permission.camera.request();
     return r.isGranted;
   }
 

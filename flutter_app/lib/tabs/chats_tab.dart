@@ -6,6 +6,7 @@ import '../chat_private_page.dart';
 import '../friend_requests_page.dart';
 import '../groups_page.dart';
 import '../scan_page.dart';
+import '../scan_util.dart';
 import '../suggest_friends_page.dart';
 import '../unread_store.dart';
 import '../ws_client.dart';
@@ -13,6 +14,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'dart:async';
 import '../avatar_utils.dart';
 import '../thread_store.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
 
 class ChatsTab extends StatefulWidget {
   const ChatsTab({super.key});
@@ -22,11 +24,13 @@ class ChatsTab extends StatefulWidget {
 }
 
 class _ChatsTabState extends State<ChatsTab> {
-  Future<dynamic>? _future;
   Timer? _timer;
   StreamSubscription? _wsSub;
   Set<String> _pinned = <String>{};
   Set<String> _deleted = <String>{};
+  List<Map<String, dynamic>> _threads = <Map<String, dynamic>>[];
+  bool _initialLoading = true;
+  String? _loadError;
 
   @override
   void initState() {
@@ -34,7 +38,7 @@ class _ChatsTabState extends State<ChatsTab> {
     _loadThreadLocalState();
     _reload();
     _bootWs();
-    _timer = Timer.periodic(const Duration(seconds: 10), (_) => _reload());
+    _timer = Timer.periodic(const Duration(seconds: 10), (_) => _reload(silent: true));
   }
 
   Future<void> _loadThreadLocalState() async {
@@ -52,7 +56,7 @@ class _ChatsTabState extends State<ChatsTab> {
     _wsSub?.cancel();
     _wsSub = WsClient.instance.messages.listen((evt) {
       if (evt['_type'] == 'inbox') {
-        _reload();
+        _reload(silent: true);
       }
     });
   }
@@ -64,17 +68,58 @@ class _ChatsTabState extends State<ChatsTab> {
     super.dispose();
   }
 
-  void _reload() {
-    setState(() {
-      _future = ApiClient.instance.get('/api/chat/threads');
-    });
+  Future<void> _reload({bool silent = false}) async {
+    if (!silent && mounted) {
+      setState(() {
+        _initialLoading = _threads.isEmpty;
+        _loadError = null;
+      });
+    }
+    try {
+      final data = await ApiClient.instance.get('/api/chat/threads');
+      final list = (data as List?) ?? [];
+      final out = <Map<String, dynamic>>[];
+      for (final it in list) {
+        if (it is Map<String, dynamic>) out.add(it);
+      }
+      await UnreadStore.syncFromThreads(out);
+      if (!mounted) return;
+      setState(() {
+        _threads = out;
+        _initialLoading = false;
+        _loadError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _initialLoading = false;
+        _loadError = e.toString();
+      });
+    }
+  }
+
+  String _formatThreadTime(String? raw) {
+    if (raw == null || raw.isEmpty) return '';
+    final dt = DateTime.tryParse(raw);
+    if (dt == null) return '';
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final yesterdayStart = todayStart.subtract(const Duration(days: 1));
+    final d = dt.toLocal();
+    final hh = d.hour.toString().padLeft(2, '0');
+    final mm = d.minute.toString().padLeft(2, '0');
+    final hm = '$hh:$mm';
+    if (!d.isBefore(todayStart)) return hm;
+    if (!d.isBefore(yesterdayStart)) return '昨天 $hm';
+    const w = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    return '${w[d.weekday - 1]} $hm';
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('消息'),
+        title: const Text('微信'),
         actions: [
           PopupMenuButton<String>(
             icon: const Icon(Icons.add),
@@ -185,32 +230,28 @@ class _ChatsTabState extends State<ChatsTab> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () async => _reload(),
-        child: FutureBuilder<dynamic>(
-          future: _future,
-          builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {
+        onRefresh: () => _reload(silent: true),
+        child: Builder(
+          builder: (context) {
+            if (_initialLoading && _threads.isEmpty) {
               return ListView(children: const [SizedBox(height: 200), Center(child: CircularProgressIndicator())]);
             }
-            if (snap.hasError) {
+            if (_loadError != null && _threads.isEmpty) {
               return ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [
                   const SizedBox(height: 80),
                   Padding(
                     padding: const EdgeInsets.all(16),
-                    child: Text('加载失败：${snap.error}', style: const TextStyle(color: Colors.redAccent)),
+                    child: Text('加载失败：$_loadError', style: const TextStyle(color: Colors.redAccent)),
                   ),
                 ],
               );
             }
-            final list = (snap.data as List?) ?? [];
-            // 同步未读红点（基于 lastRead vs lastTime）
-            UnreadStore.syncFromThreads(list);
+            final list = _threads;
             // 过滤已删除
             final visible = <Map<String, dynamic>>[];
             for (final it in list) {
-              if (it is! Map<String, dynamic>) continue;
               final type = it['type'] as String? ?? '';
               final key = type == 'PRIVATE' ? 'P:${it['peerUserId']}' : 'G:${it['groupId']}';
               if (_deleted.contains(key)) continue;
@@ -253,54 +294,40 @@ class _ChatsTabState extends State<ChatsTab> {
                     ? (m['peerNickname'] as String? ?? '用户')
                     : (m['groupName'] as String? ?? '群聊');
                 final sub = (m['lastContent'] as String?) ?? '';
+                final lastTimeText = _formatThreadTime(m['lastTime']?.toString());
                 final avatarUrl = type == 'PRIVATE' ? (m['peerAvatarUrl'] as String?) : (m['groupAvatarUrl'] as String?);
                 final avatar = AvatarUtils.providerFromUrl(avatarUrl);
-                return Dismissible(
+                return Slidable(
                   key: ValueKey('thread:$threadKey'),
-                  direction: DismissDirection.horizontal,
-                  background: Container(
-                    color: const Color(0xFF07C160),
-                    alignment: Alignment.centerLeft,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Text(
-                      _pinned.contains(threadKey) ? '取消置顶' : '置顶',
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  secondaryBackground: Container(
-                    color: Colors.redAccent,
-                    alignment: Alignment.centerRight,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: const Text('删除', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                  ),
-                  confirmDismiss: (dir) async {
-                    if (dir == DismissDirection.startToEnd) {
-                      await ThreadStore.togglePin(threadKey);
-                      await _loadThreadLocalState();
-                      return false; // 置顶不移除
-                    }
-                    final ok = await showDialog<bool>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: const Text('删除会话？'),
-                        content: const Text('仅本机隐藏该会话，不会删除服务器消息。'),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-                          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('删除')),
-                        ],
+                  endActionPane: ActionPane(
+                    motion: const DrawerMotion(),
+                    extentRatio: 0.42,
+                    children: [
+                      SlidableAction(
+                        onPressed: (_) async {
+                          await ThreadStore.togglePin(threadKey);
+                          await _loadThreadLocalState();
+                          _reload(silent: true);
+                        },
+                        backgroundColor: const Color(0xFFF4D58D),
+                        foregroundColor: const Color(0xFF6B4F1D),
+                        label: _pinned.contains(threadKey) ? '取消置顶' : '置顶',
                       ),
-                    );
-                    return ok == true;
-                  },
-                  onDismissed: (dir) async {
-                    if (dir == DismissDirection.endToStart) {
-                      await ThreadStore.markDeleted(threadKey);
-                      UnreadStore.setUnread(threadKey, false);
-                      await _loadThreadLocalState();
-                      _reload();
-                    }
-                  },
+                      SlidableAction(
+                        onPressed: (_) async {
+                          await ThreadStore.markDeleted(threadKey);
+                          UnreadStore.setUnread(threadKey, false);
+                          await _loadThreadLocalState();
+                          _reload(silent: true);
+                        },
+                        backgroundColor: Colors.redAccent,
+                        foregroundColor: Colors.white,
+                        label: '删除',
+                      ),
+                    ],
+                  ),
                   child: ListTile(
+                    tileColor: _pinned.contains(threadKey) ? const Color(0xFFFFF9E6) : null,
                     leading: CircleAvatar(
                       backgroundColor: Colors.grey.shade200,
                       backgroundImage: avatar,
@@ -319,13 +346,26 @@ class _ChatsTabState extends State<ChatsTab> {
                       ],
                     ),
                     subtitle: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    trailing: hasUnread
-                        ? Container(
-                            width: 10,
-                            height: 10,
-                            decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
-                          )
-                        : null,
+                    trailing: SizedBox(
+                      width: 64,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          if (lastTimeText.isNotEmpty)
+                            Text(
+                              lastTimeText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)),
+                            ),
+                          if (hasUnread) ...[
+                            const SizedBox(height: 6),
+                            _UnreadBadge(count: UnreadStore.unreadCount(threadKey)),
+                          ],
+                        ],
+                      ),
+                    ),
                     onTap: () async {
                       WsClient.instance.setActiveThread(threadKey);
                       await UnreadStore.markReadNow(threadKey);
@@ -343,7 +383,7 @@ class _ChatsTabState extends State<ChatsTab> {
                         );
                       }
                       WsClient.instance.setActiveThread(null);
-                      _reload();
+                      await _reload(silent: true);
                     },
                   ),
                 );
@@ -467,32 +507,32 @@ class _ChatsTabState extends State<ChatsTab> {
 
   Future<void> _handleScanResult(String raw) async {
     if (raw.isEmpty) return;
-    final upper = raw.toUpperCase();
     try {
-      if (upper.startsWith('GROUP:')) {
-        final code = raw.substring(raw.indexOf(':') + 1).trim();
-        await ApiClient.instance.post('/api/groups/join', {'inviteCode': code});
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已加入群聊')));
-        return;
-      }
-      if (upper.startsWith('FRIEND:')) {
-        final code = raw.substring(raw.indexOf(':') + 1).trim();
-        await ApiClient.instance.post('/api/friends/request-by-code', {'code': code});
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已发送好友申请')));
-        return;
-      }
-      await ApiClient.instance.post('/api/groups/join', {'inviteCode': raw});
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已加入群聊')));
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      await ScanUtil.handleScan(context, raw);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('扫码失败：$e')));
       await _scanDialogFallback();
     }
+  }
+}
+
+class _UnreadBadge extends StatelessWidget {
+  const _UnreadBadge({required this.count});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final txt = count > 99 ? '99+' : '$count';
+    return Container(
+      constraints: const BoxConstraints(minWidth: 18),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(10)),
+      child: Text(
+        txt,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+      ),
+    );
   }
 }

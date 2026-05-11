@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:stomp_dart_client/stomp_dart_client.dart';
 
 import 'app_config.dart';
+import 'notification_service.dart';
 import 'session_store.dart';
 import 'unread_store.dart';
 
@@ -127,6 +128,21 @@ class WsClient {
           UnreadStore.markReadNow(threadKey);
         } else {
           UnreadStore.markUnread(threadKey);
+          if (data['type']?.toString() == 'GROUP' && threadKey.startsWith('G:')) {
+            final gid = (data['groupId'] as num?)?.toInt() ?? 0;
+            final title = (data['title']?.toString().trim().isNotEmpty == true)
+                ? data['title'].toString()
+                : '群聊新消息';
+            final body = (data['lastContent']?.toString().trim().isNotEmpty == true)
+                ? data['lastContent'].toString()
+                : '你有一条新的群消息';
+            NotificationService.instance.showGroupMessage(
+              id: gid == 0 ? DateTime.now().millisecondsSinceEpoch ~/ 1000 : gid,
+              groupId: gid,
+              title: title,
+              body: body,
+            );
+          }
         }
 
         // 通知外部：让会话列表刷新 lastContent/lastTime

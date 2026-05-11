@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../admin_groups_page.dart';
 import '../api_client.dart';
@@ -70,83 +71,262 @@ class _MeTabState extends State<MeTab> {
     final avatarUrl = _profile?['avatarUrl']?.toString();
     final avatarProvider = AvatarUtils.providerFromUrl(avatarUrl);
     return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            pinned: true,
-            expandedHeight: 160,
-            backgroundColor: const Color(0xFF07C160),
-            foregroundColor: Colors.white,
-            flexibleSpace: FlexibleSpaceBar(
-              title: Text(nick.isEmpty ? '我' : nick),
-              background: Container(
-                color: const Color(0xFF07C160),
-                alignment: Alignment.bottomLeft,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 48),
-                child: Row(
+      backgroundColor: const Color(0xFFF6F6F6),
+      body: ListView(
+        children: [
+          const SizedBox(height: 36),
+          _profileHeader(
+            context: context,
+            nick: nick,
+            user: user,
+            avatarProvider: avatarProvider,
+            onTapAvatar: _pickAndSaveAvatar,
+          ),
+          const SizedBox(height: 14),
+          _group([
+            _wxItem(
+              icon: Icons.group_outlined,
+              iconColor: const Color(0xFF57A5FF),
+              title: '我的群聊',
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GroupsPage())),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          _group([
+            _wxItem(
+              icon: Icons.person_add_alt_1_outlined,
+              iconColor: const Color(0xFF2DBE60),
+              title: '添加好友（同群）',
+              onTap: () =>
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const SuggestFriendsPage())),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          _group([
+            _wxItem(
+              icon: Icons.mail_outline,
+              iconColor: const Color(0xFFFFB020),
+              title: '好友申请',
+              onTap: () =>
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const FriendRequestsPage())),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          _group([
+            _wxItem(
+              icon: Icons.vpn_key_outlined,
+              iconColor: const Color(0xFF6C7BFF),
+              title: '推荐码入群',
+              onTap: () => _joinDialog(context),
+            ),
+          ]),
+          if (role == 'ADMIN') ...[
+            const SizedBox(height: 14),
+            _group([
+              _wxItem(
+                icon: Icons.admin_panel_settings_outlined,
+                iconColor: const Color(0xFF7B61FF),
+                title: '系统管理 · 群聊',
+                onTap: () =>
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminGroupsPage())),
+              ),
+            ]),
+          ],
+          const SizedBox(height: 14),
+          _group([
+            _wxItem(
+              icon: Icons.logout,
+              iconColor: Colors.redAccent,
+              title: '退出登录',
+              onTap: () async => widget.onLogout(),
+            ),
+          ]),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showMyQr(BuildContext context) async {
+    String myCode = '';
+    try {
+      myCode = (await ApiClient.instance.get('/api/friends/my-code')).toString();
+    } catch (_) {}
+    if (!context.mounted) return;
+    final payload = myCode.isNotEmpty ? 'FRIEND:$myCode' : '';
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final maxH = MediaQuery.sizeOf(ctx).height * 0.72;
+        return Dialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 320, maxHeight: maxH),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    GestureDetector(
-                      onTap: _pickAndSaveAvatar,
-                      child: CircleAvatar(
-                        radius: 28,
-                        backgroundImage: avatarProvider,
-                        child: avatarProvider == null ? const Icon(Icons.person, size: 32) : null,
+                    const Text('我的二维码', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 12),
+                    if (myCode.isEmpty)
+                      const Text('暂时无法获取邀请码')
+                    else ...[
+                      const Text(
+                        '请对方使用微信「扫一扫」对准本码；也可在本 App「消息」页使用扫一扫，将自动向对方发送好友申请。',
+                        style: TextStyle(fontSize: 14, color: Colors.black87, height: 1.35),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(nick, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
-                          Text(user, style: TextStyle(color: Colors.white.withOpacity(0.85))),
-                        ],
+                      const SizedBox(height: 14),
+                      Center(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.08),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          padding: const EdgeInsets.all(16),
+                          child: QrImageView(
+                            data: payload,
+                            version: QrVersions.auto,
+                            size: 220,
+                            backgroundColor: Colors.white,
+                          ),
+                        ),
                       ),
+                      const SizedBox(height: 12),
+                      SelectableText(
+                        '邀请码：$myCode',
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: Colors.grey.shade800,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      SelectableText(
+                        payload,
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('关闭')),
                     ),
                   ],
                 ),
               ),
             ),
           ),
-          SliverList(
-            delegate: SliverChildListDelegate([
-              _tile(Icons.account_circle_outlined, '设置头像', _pickAndSaveAvatar),
-              _tile(Icons.group_outlined, '我的群聊', () {
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const GroupsPage()));
-              }),
-              _tile(Icons.person_add_alt_1_outlined, '添加好友（同群）', () {
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const SuggestFriendsPage()));
-              }),
-              _tile(Icons.mail_outline, '好友申请', () {
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const FriendRequestsPage()));
-              }),
-              _tile(Icons.vpn_key_outlined, '通过推荐码加入群聊', () => _joinDialog(context)),
-              if (role == 'ADMIN')
-                _tile(Icons.admin_panel_settings_outlined, '系统管理 · 群聊', () {
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminGroupsPage()));
-                }),
-              _tile(Icons.logout, '退出登录', () async {
-                await widget.onLogout();
-              }, danger: true),
-              const SizedBox(height: 24),
-            ]),
+        );
+      },
+    );
+  }
+
+  Widget _profileHeader({
+    required BuildContext context,
+    required String nick,
+    required String user,
+    required ImageProvider? avatarProvider,
+    required VoidCallback onTapAvatar,
+  }) {
+    return Container(
+      color: const Color(0xFFF6F6F6),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            onTap: onTapAvatar,
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              padding: const EdgeInsets.all(3),
+              child: CircleAvatar(
+                radius: 38,
+                backgroundColor: Colors.grey.shade200,
+                backgroundImage: avatarProvider,
+                child: avatarProvider == null ? const Icon(Icons.person, size: 34, color: Colors.black45) : null,
+              ),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  nick.isEmpty ? '我' : nick,
+                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                Text('微信号：$user', style: const TextStyle(fontSize: 14, color: Colors.black54)),
+              ],
+            ),
+          ),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _showMyQr(context),
+            child: const Column(
+              children: [
+                Icon(Icons.qr_code_2, color: Colors.black54),
+                SizedBox(height: 6),
+                Icon(Icons.chevron_right, color: Colors.black38),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _tile(IconData icon, String title, VoidCallback onTap, {bool danger = false}) {
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 0, vertical: 1),
-      elevation: 0,
-      child: ListTile(
-        leading: Icon(icon, color: danger ? Colors.redAccent : null),
-        title: Text(title, style: TextStyle(color: danger ? Colors.redAccent : null)),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
+  Widget _group(List<Widget> children) {
+    return Column(
+      children: [
+        for (int i = 0; i < children.length; i++) ...[
+          Container(color: Colors.white, child: children[i]),
+          if (i != children.length - 1) const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+
+  Widget _wxItem({
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required VoidCallback onTap,
+    String? rightText,
+    bool showDot = false,
+  }) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      leading: Icon(icon, color: iconColor),
+      title: Text(title, style: const TextStyle(fontSize: 17, color: Colors.black87)),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (rightText != null && rightText.isNotEmpty)
+            Text(rightText, style: const TextStyle(fontSize: 12, color: Colors.black45)),
+          if (showDot) ...[
+            const SizedBox(width: 6),
+            Container(width: 6, height: 6, decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle)),
+          ],
+          const SizedBox(width: 6),
+          const Icon(Icons.chevron_right, color: Colors.black38),
+        ],
       ),
+      onTap: onTap,
     );
   }
 
