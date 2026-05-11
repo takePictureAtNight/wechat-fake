@@ -82,10 +82,11 @@ class ApiClient {
       final msg = j is Map ? (j['message']?.toString() ?? '未登录') : '未登录';
       throw ApiException(401, msg);
     }
-    if (r.statusCode == 403) {
-      throw ApiException(403, '无权限');
-    }
     final j = _decodeBody(r);
+    if (r.statusCode == 403) {
+      final msg = _apiMessageFromBody(j);
+      throw ApiException(403, msg ?? '无权限');
+    }
     if (j is Map && j.containsKey('code')) {
       final c = (j['code'] as num).toInt();
       if (c != 0) {
@@ -94,8 +95,15 @@ class ApiClient {
       return j['data'];
     }
     if (r.statusCode >= 400) {
-      throw ApiException(r.statusCode, r.reasonPhrase ?? 'HTTP错误');
+      final msg = _apiMessageFromBody(j);
+      throw ApiException(r.statusCode, msg ?? r.reasonPhrase ?? 'HTTP错误');
     }
     return j;
+  }
+
+  /// 从异常响应 JSON/HTML 中尽量取出可读文案。
+  String? _apiMessageFromBody(dynamic j) {
+    if (j is Map && j['message'] != null) return j['message']?.toString();
+    return null;
   }
 }

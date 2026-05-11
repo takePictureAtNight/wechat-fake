@@ -119,7 +119,7 @@ class _ChatsTabState extends State<ChatsTab> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('微信'),
+        title: const Text('聊天'),
         actions: [
           PopupMenuButton<String>(
             icon: const Icon(Icons.add),
@@ -275,7 +275,7 @@ class _ChatsTabState extends State<ChatsTab> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: const [
                   SizedBox(height: 120),
-                  Center(child: Text('暂无会话\n点击右上角 + 添加好友/群聊')),
+                  Center(child: Text('暂无聊天记录\n点击右上角 + 添加好友或发起群聊', textAlign: TextAlign.center)),
                 ],
               );
             }

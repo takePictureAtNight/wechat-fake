@@ -88,38 +88,56 @@ class _HomeShellState extends State<HomeShell> {
           MeTab(onLogout: widget.onLogout),
         ],
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        type: BottomNavigationBarType.fixed,
-        currentIndex: _index,
-        onTap: (i) => setState(() => _index = i),
-        items: [
-          BottomNavigationBarItem(
-            icon: ValueListenableBuilder<int>(
-              valueListenable: UnreadStore.totalUnread,
-              builder: (_, c, __) => _badgeIcon(const Icon(Icons.chat_bubble_outline), c),
+      bottomNavigationBar: NavigationBarTheme(
+        data: NavigationBarThemeData(
+          backgroundColor: Colors.white,
+          indicatorColor: const Color(0xFFE8F5E9),
+          labelTextStyle: MaterialStateProperty.resolveWith((states) {
+            final selected = states.contains(MaterialState.selected);
+            return TextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected ? const Color(0xFF07C160) : const Color(0xFF7A7A7A),
+            );
+          }),
+          iconTheme: MaterialStateProperty.resolveWith((states) {
+            final selected = states.contains(MaterialState.selected);
+            return IconThemeData(color: selected ? const Color(0xFF07C160) : const Color(0xFF7A7A7A));
+          }),
+        ),
+        child: NavigationBar(
+          selectedIndex: _index,
+          onDestinationSelected: (i) => setState(() => _index = i),
+          height: 72,
+          destinations: [
+            NavigationDestination(
+              icon: ValueListenableBuilder<int>(
+                valueListenable: UnreadStore.totalUnread,
+                builder: (_, c, __) => _badgeIcon(const Icon(Icons.chat_bubble_outline), c),
+              ),
+              selectedIcon: ValueListenableBuilder<int>(
+                valueListenable: UnreadStore.totalUnread,
+                builder: (_, c, __) => _badgeIcon(const Icon(Icons.chat_bubble), c),
+              ),
+              label: '聊天',
             ),
-            activeIcon: ValueListenableBuilder<int>(
-              valueListenable: UnreadStore.totalUnread,
-              builder: (_, c, __) => _badgeIcon(const Icon(Icons.chat_bubble), c),
+            const NavigationDestination(
+              icon: Icon(Icons.contacts_outlined),
+              selectedIcon: Icon(Icons.contacts),
+              label: '通讯录',
             ),
-            label: '微信',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.contacts_outlined),
-            activeIcon: Icon(Icons.contacts),
-            label: '通讯录',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.explore_outlined),
-            activeIcon: Icon(Icons.explore),
-            label: '发现',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline),
-            activeIcon: Icon(Icons.person),
-            label: '我',
-          ),
-        ],
+            const NavigationDestination(
+              icon: Icon(Icons.explore_outlined),
+              selectedIcon: Icon(Icons.explore),
+              label: '发现',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.person_outline),
+              selectedIcon: Icon(Icons.person),
+              label: '我',
+            ),
+          ],
+        ),
       ),
     );
   }
